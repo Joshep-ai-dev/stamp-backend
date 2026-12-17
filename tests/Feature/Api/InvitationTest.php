@@ -66,50 +66,26 @@ class InvitationTest extends TestCase
         $this->postJson('/api/v1/invitations/validate', ['code' => 'unknown'])->assertUnprocessable();
     }
 
-    public function test_member_session_can_be_restored_from_the_saved_kroo_id(): void
-    {
-        $member = User::factory()->create(['name' => 'Avery']);
-
-        $response = $this->postJson('/api/v1/members/resume', [
-            'krooId' => KrooId::format($member->kroo_id),
-        ])->assertOk()
-            ->assertJsonPath('user.id', $member->id)
-            ->assertJsonPath('user.name', 'Avery')
-            ->assertJsonStructure(['token', 'user' => ['krooId', 'formattedKrooId']]);
-
-        $this->withToken($response->json('token'))
-            ->getJson('/api/v1/profile')
-            ->assertOk()
-            ->assertJsonPath('id', $member->id);
-    }
-
-    public function test_pre_checksum_kroo_id_can_resume_the_same_member(): void
+    public function test_kroo_id_alone_cannot_restore_a_session(): void
     {
         $member = User::factory()->create();
-        $currentCode = KrooId::format($member->kroo_id);
-        $legacyCode = substr($currentCode, 0, 8).'Z9';
 
-        $this->postJson('/api/v1/members/resume', ['krooId' => $legacyCode])
-            ->assertOk()
-            ->assertJsonPath('user.id', $member->id);
+        $this->postJson('/api/v1/members/resume', [
+            'krooId' => KrooId::format($member->kroo_id),
+        ])->assertNotFound();
     }
 
-    public function test_email_can_be_shared_by_multiple_members(): void
+    public function test_member_cannot_attach_an_email_used_by_another_member(): void
     {
         $current = User::factory()->create(['email' => 'current@example.com']);
-        $existing = User::factory()->create(['email' => 'existing@example.com', 'name' => 'Existing Member']);
+        User::factory()->create(['email' => 'existing@example.com']);
 
         $this->actingAs($current)->postJson('/api/v1/members/email', [
             'email' => 'EXISTING@example.com',
             'krooId' => KrooId::format($current->kroo_id),
-        ])->assertOk()->assertJsonPath('user.id', $current->id);
+        ])->assertUnprocessable()->assertJsonValidationErrors('email');
 
-        $this->assertDatabaseHas('users', ['id' => $current->id, 'email' => 'existing@example.com']);
-
-        $this->actingAs($existing)->postJson('/api/v1/members/email', [
-            'email' => 'EXISTING@example.com',
-            'krooId' => KrooId::format($existing->kroo_id),
-        ])->assertOk()->assertJsonPath('user.id', $existing->id);
+        $this->assertDatabaseHas('users', ['id' => $current->id, 'email' => 'current@example.com']);
     }
 
     public function test_new_email_is_attached_to_current_kroo_member(): void

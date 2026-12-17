@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\UserResource;
 use App\Http\Requests\ProfileRequest;
+use App\Models\User;
 use App\Services\ImageStorage;
 use App\Services\KrooId;
+use App\Services\MemberEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -30,7 +32,7 @@ class ProfileController extends Controller
         abort_unless((int) $request->user()->kroo_id === $krooId, 403, 'The Kroo ID does not match this member.');
 
         $user = $request->user();
-        $user->update(['email' => $email]);
+        $this->saveProfile($user, ['email' => $email]);
 
         return response()->json([
             'token' => $user->createToken('Kroo mobile app')->plainTextToken,
@@ -64,7 +66,7 @@ class ProfileController extends Controller
                 unset($data[$input]);
             }
         }
-        $request->user()->update($data);
+        $this->saveProfile($request->user(), $data);
         if (array_key_exists('photo_uri', $data) && $oldPhoto !== $data['photo_uri']) {
             $images->delete($oldPhoto);
         }
@@ -100,6 +102,20 @@ class ProfileController extends Controller
         $images->delete($photoUri);
 
         return response()->noContent();
+    }
+
+    private function saveProfile(User $user, array $data): void
+    {
+        if (! isset($data['email']) || $data['email'] === $user->email) {
+            $user->update($data);
+
+            return;
+        }
+
+        MemberEmail::lock($data['email'])->block(5, function () use ($user, $data): void {
+            MemberEmail::ensureAvailable($data['email'], $user->id);
+            $user->fill($data)->forceFill(['email_verified_at' => null])->save();
+        });
     }
 
     private function profile(Request $request): array

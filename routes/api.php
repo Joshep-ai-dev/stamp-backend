@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CityController;
 use App\Http\Controllers\CommunityController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\CountryController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\KrooIqController;
+use App\Http\Controllers\MemberAuthController;
 use App\Http\Controllers\MembershipGiftController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReferralController;
@@ -21,11 +23,14 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('throttle:auth')->group(function (): void {
         Route::post('/invitations/validate', [InvitationController::class, 'validateCode']);
         Route::post('/invitations/join', [InvitationController::class, 'join']);
-        Route::post('/members/resume', [InvitationController::class, 'resume']);
+        Route::post('/members/signup', [MemberAuthController::class, 'signup']);
+        Route::post('/members/sign-in/code', [MemberAuthController::class, 'requestCode']);
+        Route::post('/members/sign-in/verify', [MemberAuthController::class, 'verifyCode']);
         Route::post('/invitations/claim', [InvitationController::class, 'claim']);
     });
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         Route::get('/members/current', [ProfileController::class, 'current']);
+        Route::post('/members/logout', [AuthController::class, 'logout']);
         Route::post('/members/email', [ProfileController::class, 'connectEmail']);
         Route::get('/profile', [ProfileController::class, 'show']);
         Route::put('/profile', [ProfileController::class, 'update']);

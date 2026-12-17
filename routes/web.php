@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminPageController;
 use App\Http\Controllers\ContentController;
 use App\Http\Controllers\LegacyImageController;
+use App\Http\Controllers\MemberAuthController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\RequireAdminKey;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [WebsiteController::class, 'index'])->name('website.home');
 Route::get('/kroo-website', [WebsiteController::class, 'index'])->name('website.legacy');
 Route::get('/privacy', [WebsiteController::class, 'privacy'])->name('website.privacy');
+Route::get('/members/{user}/verify-email', [MemberAuthController::class, 'verifyEmail'])
+    ->middleware(['signed', 'throttle:auth'])->name('members.verify-email');
 Route::get('/assets/{filename}', [WebsiteController::class, 'asset'])
     ->where('filename', '[A-Za-z0-9_-]+\.(?:png|svg)')
     ->name('website.asset');
