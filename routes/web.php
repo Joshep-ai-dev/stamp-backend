@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [WebsiteController::class, 'index'])->name('website.home');
 Route::get('/kroo-website', [WebsiteController::class, 'index'])->name('website.legacy');
 Route::get('/privacy', [WebsiteController::class, 'privacy'])->name('website.privacy');
+Route::view('/terms', 'website.terms')->name('website.terms');
 Route::get('/members/{user}/verify-email', [MemberAuthController::class, 'verifyEmail'])
     ->middleware(['signed', 'throttle:auth'])->name('members.verify-email');
 Route::get('/assets/{filename}', [WebsiteController::class, 'asset'])

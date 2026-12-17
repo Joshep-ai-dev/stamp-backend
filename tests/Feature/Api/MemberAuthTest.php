@@ -6,7 +6,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class MemberAuthTest extends TestCase
@@ -26,18 +25,22 @@ class MemberAuthTest extends TestCase
             ->assertJsonStructure(['token', 'user' => ['id', 'formattedKrooId', 'registeredAt']]);
 
         $id = $response->json('user.id');
-        Event::assertDispatched(MessageSent::class, fn (MessageSent $event) =>
-            str_contains($event->message->getTextBody(), "/members/{$id}/verify-email")
-        );
+        $message = Event::dispatched(MessageSent::class)->sole()[0]->message;
+        $html = $message->getHtmlBody();
+        $this->assertSame('avery@example.com', $message->getTo()[0]->getAddress());
+        $this->assertStringContainsString('Welcome, Avery!', $html);
+        $this->assertStringContainsString('VERIFY MY EMAIL', $html);
+        $this->assertCount(2, $message->getAttachments());
+        $this->assertSame(1, preg_match('~href="([^"]+/members/[^"]+/verify-email\?[^"]+)"~', $html, $matches));
+        $url = html_entity_decode($matches[1]);
+        $this->assertStringContainsString($url, $message->getTextBody());
+        $this->assertStringContainsString(route('website.terms'), $html);
+        $this->get(route('website.terms'))->assertOk()->assertSee('Acceptance of Terms');
         $this->withToken($response->json('token'))->getJson('/api/v1/me/travel-state')->assertOk();
         $this->postJson('/api/v1/members/signup', ['name' => 'Avery', 'email' => 'avery@example.com'])
             ->assertUnprocessable()->assertJsonValidationErrors('email');
 
         $this->get("/members/{$id}/verify-email")->assertForbidden();
-        $url = URL::temporarySignedRoute('members.verify-email', now()->addHour(), [
-            'user' => $id,
-            'emailHash' => hash('sha256', 'avery@example.com'),
-        ]);
         $this->get($url)->assertOk();
         $this->assertTrue(User::findOrFail($id)->hasVerifiedEmail());
     }

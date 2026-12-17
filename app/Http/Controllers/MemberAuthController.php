@@ -46,8 +46,13 @@ class MemberAuthController extends Controller
             'emailHash' => hash('sha256', $email),
         ]);
         try {
-            Mail::raw("Welcome to Kroo, {$user->name}!\n\nYou can start using Kroo right away. Confirm your email address using this link:\n{$link}",
-                fn ($message) => $message->to($email)->subject('Welcome to Kroo'));
+            Mail::send([
+                'html' => 'emails.welcome',
+                'text' => 'emails.welcome-text',
+            ], [
+                'firstName' => $user->name,
+                'verificationUrl' => $link,
+            ], fn ($message) => $message->to($email)->subject('Welcome to Kroo'));
         } catch (Throwable $error) {
             report($error);
         }
