@@ -45,6 +45,23 @@ class MemberAuthTest extends TestCase
         $this->assertTrue(User::findOrFail($id)->hasVerifiedEmail());
     }
 
+    public function test_deleted_passport_email_can_be_registered_again(): void
+    {
+        $signup = ['name' => 'Avery', 'email' => 'AVERY@example.com'];
+        $first = $this->postJson('/api/v1/members/signup', $signup)->assertCreated();
+        $this->withToken($first->json('token'))->deleteJson('/api/v1/profile')->assertNoContent();
+        $this->assertDatabaseMissing('users', ['id' => $first->json('user.id')]);
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $first->json('user.id')]);
+
+        $this->app['auth']->forgetGuards();
+        $this->withoutToken();
+        $second = $this->postJson('/api/v1/members/signup', $signup)->assertCreated()
+            ->assertJsonPath('user.email', 'avery@example.com')
+            ->assertJsonPath('user.emailVerified', false);
+        $this->assertNotSame($first->json('user.id'), $second->json('user.id'));
+        $this->assertNotSame($first->json('user.krooId'), $second->json('user.krooId'));
+    }
+
     public function test_code_signs_into_the_existing_passport_once(): void
     {
         Event::fake([MessageSent::class]);
@@ -52,6 +69,9 @@ class MemberAuthTest extends TestCase
 
         $this->postJson('/api/v1/members/sign-in/code', ['email' => $user->email])->assertOk();
         $sent = Event::dispatched(MessageSent::class)->sole()[0];
+        // The array mailer can accept an embedded file without reading it until serialization.
+        $this->assertStringContainsString('image/png', $sent->message->toString());
+        $this->assertStringContainsString($sent->data['code'], $sent->message->getHtmlBody());
         $data = ['email' => $user->email, 'code' => $sent->data['code']];
         $this->postJson('/api/v1/members/sign-in/verify', $data)->assertOk()
             ->assertJsonPath('user.id', $user->id)
