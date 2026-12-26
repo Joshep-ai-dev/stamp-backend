@@ -47,6 +47,7 @@ class DreamVacationChallenge
             'krooIqTarget' => 85,
             'krooIqQualified' => $iq >= 85,
             'referralCount' => $referrals,
+            'lifetimeReferralCount' => $user->referrals()->count(),
             'referralTarget' => 5,
             'referralsQualified' => $referrals >= 5,
             'startedAt' => $startedAt?->toIso8601String(),

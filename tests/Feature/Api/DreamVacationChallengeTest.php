@@ -12,6 +12,18 @@ class DreamVacationChallengeTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_free_member_sees_lifetime_referrals_without_challenge_credit(): void
+    {
+        $user = User::factory()->create(['plan' => 'free']);
+        User::factory()->count(2)->create(['referred_by_user_id' => $user->id, 'plan' => 'free']);
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/me/home')->assertOk()
+            ->assertJsonPath('challengeProgress.lifetimeReferralCount', 2)
+            ->assertJsonPath('challengeProgress.referralCount', 0);
+        $this->getJson('/api/v1/me/referrals')->assertOk()->assertJsonPath('total', 2);
+    }
+
     public function test_free_kroo_signups_count_but_pre_membership_signups_do_not(): void
     {
         $this->travelTo(now()->startOfSecond());
