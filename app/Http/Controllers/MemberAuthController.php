@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Friend;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\MemberEmail;
+use App\Services\KrooId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,10 +27,23 @@ class MemberAuthController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email:rfc', 'max:255'],
+            'referralCode' => ['nullable', 'string', 'max:200'],
         ]);
         $email = strtolower($data['email']);
+        $referralCode = trim($data['referralCode'] ?? '');
+        $referrer = null;
+        if ($referralCode !== '') {
+            $referralCode = preg_replace('#^stampo://friend/#', '', $referralCode);
+            $krooId = KrooId::parse($referralCode);
+            $referrer = User::where('friend_code', $referralCode)
+                ->when($krooId, fn ($query) => $query->orWhere('kroo_id', $krooId))
+                ->first();
+            if (! $referrer) {
+                throw ValidationException::withMessages(['referralCode' => 'This referral code is not valid. Please check your code.']);
+            }
+        }
         [$user, $token] = MemberEmail::lock($email)
-            ->block(5, fn () => DB::transaction(function () use ($data, $email): array {
+            ->block(5, fn () => DB::transaction(function () use ($data, $email, $referrer): array {
                 MemberEmail::ensureAvailable($email);
 
                 $user = User::create([
@@ -36,7 +51,14 @@ class MemberAuthController extends Controller
                     'email' => $email,
                     'password' => Str::random(64),
                     'email_opt_in' => false,
+                    'referred_by_user_id' => $referrer?->id,
                 ]);
+                if ($referrer) {
+                    Friend::firstOrCreate([
+                        'user_id' => min($referrer->id, $user->id),
+                        'friend_id' => max($referrer->id, $user->id),
+                    ]);
+                }
 
                 return [$user, $user->createToken('Kroo mobile app')->plainTextToken];
             }));

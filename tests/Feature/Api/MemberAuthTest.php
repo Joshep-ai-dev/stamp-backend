@@ -12,6 +12,30 @@ class MemberAuthTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_signup_accepts_an_optional_referral_code(): void
+    {
+        $referrer = User::factory()->create(['friend_code' => 'INVITE123']);
+
+        $withoutCode = $this->postJson('/api/v1/members/signup', [
+            'name' => 'Avery', 'email' => 'avery@example.com',
+        ])->assertCreated();
+        $this->assertNull(User::findOrFail($withoutCode->json('user.id'))->referred_by_user_id);
+
+        $withCode = $this->postJson('/api/v1/members/signup', [
+            'name' => 'Blair', 'email' => 'blair@example.com', 'referralCode' => ' INVITE123 ',
+        ])->assertCreated();
+        $this->assertSame($referrer->id, User::findOrFail($withCode->json('user.id'))->referred_by_user_id);
+        $this->assertDatabaseHas('friends', [
+            'user_id' => min($referrer->id, $withCode->json('user.id')),
+            'friend_id' => max($referrer->id, $withCode->json('user.id')),
+        ]);
+
+        $this->postJson('/api/v1/members/signup', [
+            'name' => 'Casey', 'email' => 'casey@example.com', 'referralCode' => 'unknown',
+        ])->assertUnprocessable()->assertJsonValidationErrors('referralCode');
+        $this->assertDatabaseMissing('users', ['email' => 'casey@example.com']);
+    }
+
     public function test_signup_starts_a_provisional_session_and_sends_a_verification_link(): void
     {
         Event::fake([MessageSent::class]);
